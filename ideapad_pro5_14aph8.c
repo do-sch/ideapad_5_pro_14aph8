@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * aph8_fan - quieter fan control for the Lenovo IdeaPad Pro 5 14APH8 (83AM)
+ * ideapad_pro5_14aph8 - quieter fan control for the Lenovo IdeaPad Pro 5 14APH8 (83AM)
  *
  * Copyright (C) 2026 Dominik Schütz <do.sch.dev@gmail.com>
  *
  * Supported firmware: BIOS MKCN39WW with embedded EC firmware 1.39 only.
  * All EC addresses below were found by disassembling that EC firmware; they
  * are almost certainly different in any other version, so the module refuses
- * to load anywhere else (see aph8_selftest() and the DMI table).
+ * to load anywhere else (see ip5_selftest() and the DMI table).
  *
  * Background
  * ----------
@@ -97,7 +97,7 @@
 #include <linux/kstrtox.h>
 #include <linux/minmax.h>
 
-#define DRVNAME "aph8_fan"
+#define DRVNAME "ideapad_pro5_14aph8"
 
 /* ---------- module parameters ---------- */
 
@@ -159,7 +159,7 @@ MODULE_PARM_DESC(start_mode, "Mode after loading: auto, quiet or manual (default
 enum fan_mode { MODE_AUTO, MODE_QUIET, MODE_MANUAL };
 static const char * const mode_names[] = { "auto", "quiet", "manual" };
 
-struct aph8 {
+struct ip5 {
 	struct device *dev;
 	struct mutex lock;		/* serialises EC access, settings and state */
 	struct delayed_work work;
@@ -192,7 +192,7 @@ struct aph8 {
 	bool stopped;			/* no more work may be scheduled */
 };
 
-static struct platform_device *aph8_pdev;
+static struct platform_device *ip5_pdev;
 
 /* ---------- I2EC access ---------- */
 
@@ -295,7 +295,7 @@ static int ec_read16(u16 addr, u16 *val)
  * Best effort: errors are ignored, there is nothing better to fall back to.
  * Caller holds d->lock.
  */
-static void ec_release(struct aph8 *d)
+static void ec_release(struct ip5 *d)
 {
 	ec_write(EC_OVR_TA1, 0);
 	ec_write(EC_OVR_TA2, 0);
@@ -343,7 +343,7 @@ static int lenovo_rpm(void)
 }
 
 /* Load curve: 0 below curve_start, then linear up to curve_max_rpm at curve_end. */
-static int curve_rpm(struct aph8 *d)
+static int curve_rpm(struct ip5 *d)
 {
 	int t = d->tcpu_ema_m / 1000;
 
@@ -358,7 +358,7 @@ static int curve_rpm(struct aph8 *d)
 /* ---------- control loop ---------- */
 
 /* One control cycle. Called every interval_ms and after every setting change. Caller holds d->lock. */
-static void aph8_apply(struct aph8 *d)
+static void ip5_apply(struct ip5 *d)
 {
 	u8 tcpu, sen1;
 	int ret, tv, rpm;
@@ -472,20 +472,20 @@ fail:
 	}
 }
 
-static void aph8_work(struct work_struct *w)
+static void ip5_work(struct work_struct *w)
 {
-	struct aph8 *d = container_of(to_delayed_work(w), struct aph8, work);
+	struct ip5 *d = container_of(to_delayed_work(w), struct ip5, work);
 
 	mutex_lock(&d->lock);
 	if (!d->stopped) {
-		aph8_apply(d);
+		ip5_apply(d);
 		schedule_delayed_work(&d->work, msecs_to_jiffies(d->interval_ms));
 	}
 	mutex_unlock(&d->lock);
 }
 
 /* Caller holds d->lock. Leaving a mode always clears its overrides first. */
-static void aph8_set_mode(struct aph8 *d, enum fan_mode m)
+static void ip5_set_mode(struct ip5 *d, enum fan_mode m)
 {
 	if (d->mode != m)
 		ec_release(d);
@@ -493,11 +493,11 @@ static void aph8_set_mode(struct aph8 *d, enum fan_mode m)
 	d->errors = 0;
 }
 
-/* ---------- sysfs: /sys/devices/platform/aph8_fan/ ---------- */
+/* ---------- sysfs: /sys/devices/platform/ideapad_pro5_14aph8/ ---------- */
 
 static ssize_t mode_show(struct device *dev, struct device_attribute *a, char *buf)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf, "%s\n", mode_names[d->mode]);
 }
@@ -505,31 +505,31 @@ static ssize_t mode_show(struct device *dev, struct device_attribute *a, char *b
 static ssize_t mode_store(struct device *dev, struct device_attribute *a,
 			  const char *buf, size_t n)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 	int m = sysfs_match_string(mode_names, buf);
 
 	if (m < 0)
 		return m;
 	mutex_lock(&d->lock);
-	aph8_set_mode(d, m);
-	aph8_apply(d);
+	ip5_set_mode(d, m);
+	ip5_apply(d);
 	mutex_unlock(&d->lock);
 	return n;
 }
 static DEVICE_ATTR_RW(mode);
 
 /* Read/write integer setting with range check; a change takes effect immediately. */
-#define APH8_INT_ATTR(name, lo, hi)						\
+#define IP5_INT_ATTR(name, lo, hi)						\
 static ssize_t name##_show(struct device *dev, struct device_attribute *a,	\
 			   char *buf)						\
 {										\
-	struct aph8 *d = dev_get_drvdata(dev);					\
+	struct ip5 *d = dev_get_drvdata(dev);					\
 	return sysfs_emit(buf, "%d\n", d->name);				\
 }										\
 static ssize_t name##_store(struct device *dev, struct device_attribute *a,	\
 			    const char *buf, size_t n)				\
 {										\
-	struct aph8 *d = dev_get_drvdata(dev);					\
+	struct ip5 *d = dev_get_drvdata(dev);					\
 	int v, ret = kstrtoint(buf, 10, &v);					\
 	if (ret)								\
 		return ret;							\
@@ -537,27 +537,27 @@ static ssize_t name##_store(struct device *dev, struct device_attribute *a,	\
 		return -EINVAL;							\
 	mutex_lock(&d->lock);							\
 	d->name = v;								\
-	aph8_apply(d);								\
+	ip5_apply(d);								\
 	mutex_unlock(&d->lock);							\
 	return n;								\
 }										\
 static DEVICE_ATTR_RW(name)
 
-APH8_INT_ATTR(sen1_offset, -10, 30);
-APH8_INT_ATTR(cpu_offset, 0, 60);
-APH8_INT_ATTR(cpu_failsafe, 60, 98);
-APH8_INT_ATTR(sen1_failsafe, 40, 80);
-APH8_INT_ATTR(failsafe_hyst, 3, 30);
-APH8_INT_ATTR(boost_rpm, 2300, 7500);
-APH8_INT_ATTR(load_curve, 0, 1);
-APH8_INT_ATTR(curve_start, 50, 95);
-APH8_INT_ATTR(curve_end, 55, 100);
-APH8_INT_ATTR(curve_min_rpm, 1500, 7500);
-APH8_INT_ATTR(curve_max_rpm, 1500, 7500);
+IP5_INT_ATTR(sen1_offset, -10, 30);
+IP5_INT_ATTR(cpu_offset, 0, 60);
+IP5_INT_ATTR(cpu_failsafe, 60, 98);
+IP5_INT_ATTR(sen1_failsafe, 40, 80);
+IP5_INT_ATTR(failsafe_hyst, 3, 30);
+IP5_INT_ATTR(boost_rpm, 2300, 7500);
+IP5_INT_ATTR(load_curve, 0, 1);
+IP5_INT_ATTR(curve_start, 50, 95);
+IP5_INT_ATTR(curve_end, 55, 100);
+IP5_INT_ATTR(curve_min_rpm, 1500, 7500);
+IP5_INT_ATTR(curve_max_rpm, 1500, 7500);
 
 static ssize_t manual_rpm_show(struct device *dev, struct device_attribute *a, char *buf)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf, "%d\n", d->manual_rpm);
 }
@@ -565,7 +565,7 @@ static ssize_t manual_rpm_show(struct device *dev, struct device_attribute *a, c
 static ssize_t manual_rpm_store(struct device *dev, struct device_attribute *a,
 				const char *buf, size_t n)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 	int v, ret = kstrtoint(buf, 10, &v);
 
 	if (ret)
@@ -575,7 +575,7 @@ static ssize_t manual_rpm_store(struct device *dev, struct device_attribute *a,
 	mutex_lock(&d->lock);
 	d->manual_rpm = v;
 	if (d->mode == MODE_MANUAL)
-		aph8_apply(d);
+		ip5_apply(d);
 	mutex_unlock(&d->lock);
 	return n;
 }
@@ -583,7 +583,7 @@ static DEVICE_ATTR_RW(manual_rpm);
 
 static ssize_t forced_rpm_show(struct device *dev, struct device_attribute *a, char *buf)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf, "%d\n", d->forced_rpm);
 }
@@ -591,7 +591,7 @@ static DEVICE_ATTR_RO(forced_rpm);
 
 static ssize_t virtual_temp_show(struct device *dev, struct device_attribute *a, char *buf)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf, "%d\n", d->vtemp);
 }
@@ -599,7 +599,7 @@ static DEVICE_ATTR_RO(virtual_temp);
 
 static ssize_t failsafe_show(struct device *dev, struct device_attribute *a, char *buf)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf, "%d\n", d->failsafe_active);
 }
@@ -608,7 +608,7 @@ static DEVICE_ATTR_RO(failsafe);
 /* Raw EC view for debugging: table set, current level and target speed per fan. */
 static ssize_t ec_state_show(struct device *dev, struct device_attribute *a, char *buf)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 	u8 m = 0, l1 = 0, l2 = 0, t1 = 0, t2 = 0;
 
 	mutex_lock(&d->lock);
@@ -623,7 +623,7 @@ static ssize_t ec_state_show(struct device *dev, struct device_attribute *a, cha
 }
 static DEVICE_ATTR_RO(ec_state);
 
-static struct attribute *aph8_attrs[] = {
+static struct attribute *ip5_attrs[] = {
 	&dev_attr_mode.attr,
 	&dev_attr_sen1_offset.attr,
 	&dev_attr_cpu_offset.attr,
@@ -643,14 +643,14 @@ static struct attribute *aph8_attrs[] = {
 	&dev_attr_ec_state.attr,
 	NULL
 };
-ATTRIBUTE_GROUPS(aph8);
+ATTRIBUTE_GROUPS(ip5);
 
 /* ---------- hwmon: temp1 TCPU, temp2 SEN1, fan1/fan2 measured and target speed ---------- */
 
-static int aph8_hwmon_read(struct device *dev, enum hwmon_sensor_types type,
+static int ip5_hwmon_read(struct device *dev, enum hwmon_sensor_types type,
 			   u32 attr, int ch, long *val)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 	int ret = -EOPNOTSUPP;
 	u16 rpm;
 	u8 v;
@@ -670,7 +670,7 @@ static int aph8_hwmon_read(struct device *dev, enum hwmon_sensor_types type,
 	return ret;
 }
 
-static int aph8_hwmon_read_string(struct device *dev, enum hwmon_sensor_types type,
+static int ip5_hwmon_read_string(struct device *dev, enum hwmon_sensor_types type,
 				  u32 attr, int ch, const char **str)
 {
 	static const char * const temps[] = { "TCPU", "SEN1" };
@@ -680,13 +680,13 @@ static int aph8_hwmon_read_string(struct device *dev, enum hwmon_sensor_types ty
 	return 0;
 }
 
-static umode_t aph8_hwmon_visible(const void *data, enum hwmon_sensor_types type,
+static umode_t ip5_hwmon_visible(const void *data, enum hwmon_sensor_types type,
 				  u32 attr, int ch)
 {
 	return 0444;
 }
 
-static const struct hwmon_channel_info * const aph8_hwmon_info[] = {
+static const struct hwmon_channel_info * const ip5_hwmon_info[] = {
 	HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT | HWMON_T_LABEL,
 			   HWMON_T_INPUT | HWMON_T_LABEL),
 	HWMON_CHANNEL_INFO(fan, HWMON_F_INPUT | HWMON_F_TARGET | HWMON_F_LABEL,
@@ -694,15 +694,15 @@ static const struct hwmon_channel_info * const aph8_hwmon_info[] = {
 	NULL
 };
 
-static const struct hwmon_ops aph8_hwmon_ops = {
-	.is_visible = aph8_hwmon_visible,
-	.read = aph8_hwmon_read,
-	.read_string = aph8_hwmon_read_string,
+static const struct hwmon_ops ip5_hwmon_ops = {
+	.is_visible = ip5_hwmon_visible,
+	.read = ip5_hwmon_read,
+	.read_string = ip5_hwmon_read_string,
 };
 
-static const struct hwmon_chip_info aph8_chip = {
-	.ops = &aph8_hwmon_ops,
-	.info = aph8_hwmon_info,
+static const struct hwmon_chip_info ip5_chip = {
+	.ops = &ip5_hwmon_ops,
+	.info = ip5_hwmon_info,
 };
 
 /* ---------- self-test, runs before anything is written ---------- */
@@ -713,7 +713,7 @@ static const struct hwmon_chip_info aph8_chip = {
  * 3. EC version, TCPU and SEN1 read through I2EC must match the window.
  *    This proves both the port and the address translation are right.
  */
-static int aph8_selftest(struct aph8 *d)
+static int ip5_selftest(struct ip5 *d)
 {
 	u8 maj, min, t_i2ec, s_i2ec, t_win, s_win;
 	u16 chip;
@@ -769,9 +769,9 @@ static int aph8_selftest(struct aph8 *d)
 
 /* ---------- platform driver ---------- */
 
-static int aph8_probe(struct platform_device *pdev)
+static int ip5_probe(struct platform_device *pdev)
 {
-	struct aph8 *d;
+	struct ip5 *d;
 	struct device *hw;
 	int ret, m;
 
@@ -798,27 +798,27 @@ static int aph8_probe(struct platform_device *pdev)
 	d->interval_ms = 1000;
 	d->mode = MODE_AUTO;
 
-	ret = aph8_selftest(d);
+	ret = ip5_selftest(d);
 	if (ret)
 		return ret;
 
 	hw = devm_hwmon_device_register_with_info(&pdev->dev, DRVNAME, d,
-						  &aph8_chip, NULL);
+						  &ip5_chip, NULL);
 	if (IS_ERR(hw))
 		return PTR_ERR(hw);
 
 	m = sysfs_match_string(mode_names, start_mode);
 	mutex_lock(&d->lock);
-	aph8_set_mode(d, m < 0 ? MODE_QUIET : m);
+	ip5_set_mode(d, m < 0 ? MODE_QUIET : m);
 	mutex_unlock(&d->lock);
 
-	INIT_DELAYED_WORK(&d->work, aph8_work);
+	INIT_DELAYED_WORK(&d->work, ip5_work);
 	schedule_delayed_work(&d->work, 0);
 	return 0;
 }
 
 /* Stop the control loop and hand the fans back to the EC. */
-static void aph8_stop(struct aph8 *d)
+static void ip5_stop(struct ip5 *d)
 {
 	mutex_lock(&d->lock);
 	d->stopped = true;
@@ -829,25 +829,25 @@ static void aph8_stop(struct aph8 *d)
 	mutex_unlock(&d->lock);
 }
 
-static void aph8_remove(struct platform_device *pdev)
+static void ip5_remove(struct platform_device *pdev)
 {
-	aph8_stop(platform_get_drvdata(pdev));
+	ip5_stop(platform_get_drvdata(pdev));
 }
 
-static void aph8_shutdown(struct platform_device *pdev)
+static void ip5_shutdown(struct platform_device *pdev)
 {
-	aph8_stop(platform_get_drvdata(pdev));
+	ip5_stop(platform_get_drvdata(pdev));
 }
 
-static int aph8_suspend(struct device *dev)
+static int ip5_suspend(struct device *dev)
 {
-	aph8_stop(dev_get_drvdata(dev));
+	ip5_stop(dev_get_drvdata(dev));
 	return 0;
 }
 
-static int aph8_resume(struct device *dev)
+static int ip5_resume(struct device *dev)
 {
-	struct aph8 *d = dev_get_drvdata(dev);
+	struct ip5 *d = dev_get_drvdata(dev);
 
 	mutex_lock(&d->lock);
 	d->stopped = false;
@@ -859,21 +859,21 @@ static int aph8_resume(struct device *dev)
 	return 0;
 }
 
-static DEFINE_SIMPLE_DEV_PM_OPS(aph8_pm, aph8_suspend, aph8_resume);
+static DEFINE_SIMPLE_DEV_PM_OPS(ip5_pm, ip5_suspend, ip5_resume);
 
-static struct platform_driver aph8_driver = {
+static struct platform_driver ip5_driver = {
 	.driver = {
 		.name = DRVNAME,
-		.dev_groups = aph8_groups,
-		.pm = pm_sleep_ptr(&aph8_pm),
+		.dev_groups = ip5_groups,
+		.pm = pm_sleep_ptr(&ip5_pm),
 	},
-	.probe = aph8_probe,
-	.remove = aph8_remove,
-	.shutdown = aph8_shutdown,
+	.probe = ip5_probe,
+	.remove = ip5_remove,
+	.shutdown = ip5_shutdown,
 };
 
 /* Exact match only: the EC addresses are specific to this BIOS/EC version. */
-static const struct dmi_system_id aph8_dmi[] __initconst = {
+static const struct dmi_system_id ip5_dmi[] __initconst = {
 	{
 		.matches = {
 			DMI_MATCH(DMI_SYS_VENDOR, "LENOVO"),
@@ -884,40 +884,40 @@ static const struct dmi_system_id aph8_dmi[] __initconst = {
 	{ }
 };
 
-static int __init aph8_init(void)
+static int __init ip5_init(void)
 {
 	int ret;
 
-	if (!dmi_check_system(aph8_dmi) && !force) {
+	if (!dmi_check_system(ip5_dmi) && !force) {
 		pr_err(DRVNAME ": only for IdeaPad Pro 5 14APH8 (83AM) with BIOS MKCN39WW\n");
 		return -ENODEV;
 	}
 
-	ret = platform_driver_register(&aph8_driver);
+	ret = platform_driver_register(&ip5_driver);
 	if (ret)
 		return ret;
 
-	aph8_pdev = platform_device_register_simple(DRVNAME, PLATFORM_DEVID_NONE, NULL, 0);
-	if (IS_ERR(aph8_pdev)) {
-		platform_driver_unregister(&aph8_driver);
-		return PTR_ERR(aph8_pdev);
+	ip5_pdev = platform_device_register_simple(DRVNAME, PLATFORM_DEVID_NONE, NULL, 0);
+	if (IS_ERR(ip5_pdev)) {
+		platform_driver_unregister(&ip5_driver);
+		return PTR_ERR(ip5_pdev);
 	}
-	if (!platform_get_drvdata(aph8_pdev)) {	/* probe failed */
-		platform_device_unregister(aph8_pdev);
-		platform_driver_unregister(&aph8_driver);
+	if (!platform_get_drvdata(ip5_pdev)) {	/* probe failed */
+		platform_device_unregister(ip5_pdev);
+		platform_driver_unregister(&ip5_driver);
 		return -ENODEV;
 	}
 	return 0;
 }
 
-static void __exit aph8_exit(void)
+static void __exit ip5_exit(void)
 {
-	platform_device_unregister(aph8_pdev);
-	platform_driver_unregister(&aph8_driver);
+	platform_device_unregister(ip5_pdev);
+	platform_driver_unregister(&ip5_driver);
 }
 
-module_init(aph8_init);
-module_exit(aph8_exit);
+module_init(ip5_init);
+module_exit(ip5_exit);
 
 MODULE_AUTHOR("Dominik Schütz <do.sch.dev@gmail.com>");
 MODULE_DESCRIPTION("Quieter fan control for Lenovo IdeaPad Pro 5 14APH8 (EC 1.39)");

@@ -1,4 +1,4 @@
-# aph8_fan: quieter fans for the Lenovo IdeaPad Pro 5 14APH8
+# ideapad_pro5_14aph8: quieter fans for the Lenovo IdeaPad Pro 5 14APH8
 
 A Linux kernel module for the **Lenovo IdeaPad Pro 5 14APH8 (machine type 83AM)**
 with **BIOS MKCN39WW / EC firmware 1.39**. It stops the fans from running at idle and
@@ -51,7 +51,7 @@ window. Details: [docs/EC_FIRMWARE.md](docs/EC_FIRMWARE.md).
 
 ## Results
 
-| | Lenovo | aph8_fan (`quiet`) |
+| | Lenovo | module (`quiet`) |
 |---|---|---|
 | Fan at idle | starts on small activity | off |
 | After-run after a load | about 4 min | about 1 min |
@@ -73,21 +73,21 @@ Full measurements and method: [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
 
 ```sh
 make
-sudo insmod aph8_fan.ko start_mode=auto   # self-test only; writes nothing but zeros
-sudo dmesg | grep aph8_fan                # expect: "I2EC OK (IT5571 at 0x4e): EC 1.39, ..."
-echo quiet | sudo tee /sys/devices/platform/aph8_fan/mode
-sensors aph8_fan-isa-0000                 # TCPU, SEN1, both fans
-sudo rmmod aph8_fan                       # clears all overrides, Lenovo's regulation again
+sudo insmod ideapad_pro5_14aph8.ko start_mode=auto   # self-test only; writes nothing but zeros
+sudo dmesg | grep ideapad_pro5_14aph8                # expect: "I2EC OK (IT5571 at 0x4e): EC 1.39, ..."
+echo quiet | sudo tee /sys/devices/platform/ideapad_pro5_14aph8/mode
+sensors ideapad_pro5_14aph8-isa-0000                 # TCPU, SEN1, both fans
+sudo rmmod ideapad_pro5_14aph8                       # clears all overrides, Lenovo's regulation again
 ```
 
 Install permanently with DKMS (rebuilt automatically for every new kernel):
 
 ```sh
 sudo dnf install dkms kernel-devel          # Debian/Ubuntu: dkms linux-headers-$(uname -r)
-sudo install -D -t /usr/src/aph8_fan-1.0 -m 0644 aph8_fan.c Makefile dkms.conf
-sudo dkms install aph8_fan/1.0
-echo aph8_fan | sudo tee /etc/modules-load.d/aph8_fan.conf
-sudo modprobe aph8_fan
+sudo install -D -t /usr/src/ideapad_pro5_14aph8-1.0 -m 0644 ideapad_pro5_14aph8.c Makefile dkms.conf
+sudo dkms install ideapad_pro5_14aph8/1.0
+echo ideapad_pro5_14aph8 | sudo tee /etc/modules-load.d/ideapad_pro5_14aph8.conf
+sudo modprobe ideapad_pro5_14aph8
 ```
 
 Without DKMS: `sudo make install`, repeated after every kernel update.
@@ -115,7 +115,7 @@ Without DKMS: `sudo make install`, repeated after every kernel update.
 | `sio_base` | `0x4E` | SuperIO index port of the EC |
 | `force` | `0` | skip the model, BIOS and EC version checks. **Dangerous.** |
 
-## sysfs: `/sys/devices/platform/aph8_fan/`
+## sysfs: `/sys/devices/platform/ideapad_pro5_14aph8/`
 
 All writable values take effect immediately and are reset when the module is reloaded.
 
@@ -142,7 +142,7 @@ All writable values take effect immediately and are reset when the module is rel
 Examples:
 
 ```sh
-cd /sys/devices/platform/aph8_fan
+cd /sys/devices/platform/ideapad_pro5_14aph8
 echo 1 | sudo tee load_curve          # full cooling for a long compile
 echo 0 | sudo tee load_curve
 echo 12 | sudo tee sen1_offset        # even later start
@@ -154,7 +154,7 @@ profiles with `powerprofilesctl` or `/sys/firmware/acpi/platform_profile`.
 
 ## hwmon
 
-The module also registers a hwmon device `aph8_fan` (visible in `sensors`):
+The module also registers a hwmon device `ideapad_pro5_14aph8` (visible in `sensors`):
 `temp1` = TCPU, `temp2` = SEN1, `fan1`/`fan2` = measured speed and `fanN_target`.
 
 ## Safety
@@ -188,8 +188,8 @@ with a key it trusts. Which keys qualify depends on the distribution:
 Check whether your key is accepted, even with Secure Boot still disabled:
 
 ```sh
-sudo /lib/modules/$(uname -r)/build/scripts/sign-file sha512 KEY.pem CERT.pem aph8_fan.ko
-sudo insmod aph8_fan.ko && cat /sys/module/aph8_fan/taint   # "O" = signature OK, "OE" = not trusted
+sudo /lib/modules/$(uname -r)/build/scripts/sign-file sha512 KEY.pem CERT.pem ideapad_pro5_14aph8.ko
+sudo insmod ideapad_pro5_14aph8.ko && cat /sys/module/ideapad_pro5_14aph8/taint   # "O" = signature OK, "OE" = not trusted
 ```
 
 Let DKMS sign every build with that key:
@@ -208,7 +208,7 @@ Unsigned, the module loads only with Secure Boot disabled and taints the kernel.
 
 | Path | Content |
 |---|---|
-| `aph8_fan.c` | the module, with a detailed description at the top |
+| `ideapad_pro5_14aph8.c` | the module, with a detailed description at the top |
 | `dkms.conf` | DKMS configuration |
 | `docs/EC_FIRMWARE.md` | fan tables, override variables and EC access paths found in EC 1.39 |
 | `docs/MEASUREMENTS.md` | measurements before and after |

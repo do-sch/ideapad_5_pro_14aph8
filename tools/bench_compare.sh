@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Performance comparison in the "performance" profile:
-# Lenovo's regulation (mode=auto) against aph8_fan (mode=quiet).
+# Lenovo's regulation (mode=auto) against ideapad_pro5_14aph8 (mode=quiet).
 #
 #   sudo tools/bench_compare.sh [seconds_per_run] [output_file]
 #
@@ -10,7 +10,7 @@
 # threads); its throughput is the performance figure.
 #
 # To compare with the load curve, enable it first:
-#   echo 1 | sudo tee /sys/devices/platform/aph8_fan/load_curve
+#   echo 1 | sudo tee /sys/devices/platform/ideapad_pro5_14aph8/load_curve
 #
 # Record temperatures and clocks in parallel with tools/log_sysfs.py.
 set -euo pipefail
@@ -18,11 +18,11 @@ set -euo pipefail
 
 DURATION="${1:-180}"
 OUT="${2:-bench_$(date +%Y%m%d_%H%M).txt}"
-D=/sys/devices/platform/aph8_fan
+D=/sys/devices/platform/ideapad_pro5_14aph8
 NPROC=$(nproc)
 
-[[ -d $D ]] || { echo "module aph8_fan is not loaded"; exit 1; }
-HW=$(dirname "$(grep -l '^aph8_fan$' /sys/class/hwmon/hwmon*/name)")
+[[ -d $D ]] || { echo "module ideapad_pro5_14aph8 is not loaded"; exit 1; }
+HW=$(dirname "$(grep -l '^ideapad_pro5_14aph8$' /sys/class/hwmon/hwmon*/name)")
 AC=$(grep -l '^Mains$' /sys/class/power_supply/*/type | head -1 | xargs dirname)
 [[ "$(cat "$AC/online")" == 1 ]] || { echo "please connect the power adapter"; exit 1; }
 
@@ -43,7 +43,7 @@ cool_down() {
   echo " timeout, starting anyway (TCPU $t, SEN1 $s, fan $f)"
 }
 
-run() {  # $1 = aph8_fan mode
+run() {  # $1 = ideapad_pro5_14aph8 mode
   echo "== run: mode=$1, $DURATION s, $NPROC processes" | tee -a "$OUT"
   echo auto > $D/mode            # Lenovo's regulation while cooling down
   cool_down

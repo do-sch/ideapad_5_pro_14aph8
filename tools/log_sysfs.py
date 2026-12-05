@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Record the state of aph8_fan once per second as CSV. No root needed.
+"""Record the state of ideapad_pro5_14aph8 once per second as CSV. No root needed.
 
   python3 -I tools/log_sysfs.py run.csv [seconds]     (default 900 s)
 
 Columns:
   time        wall clock time
-  mode        aph8_fan mode (auto / quiet / manual)
+  mode        ideapad_pro5_14aph8 mode (auto / quiet / manual)
   profile     /sys/firmware/acpi/platform_profile
   TCPU, SEN1  EC temperatures, degC
   Tctl        CPU control temperature from k10temp, degC
@@ -25,7 +25,7 @@ import re
 import sys
 import time
 
-D = "/sys/devices/platform/aph8_fan"
+D = "/sys/devices/platform/ideapad_pro5_14aph8"
 
 
 def rd(p):
@@ -58,7 +58,7 @@ def main():
                 "target1,target2,rpm1,rpm2,forced,mhz\n")
         t0 = time.time()
         while time.time() - t0 < duration:
-            hw = find_hwmon("aph8_fan")    # may disappear while the module is reloaded
+            hw = find_hwmon("ideapad_pro5_14aph8")    # may disappear while the module is reloaded
             if not hw:
                 time.sleep(1)
                 continue
