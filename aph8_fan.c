@@ -921,4 +921,5 @@ module_exit(aph8_exit);
 
 MODULE_AUTHOR("Dominik Schütz <do.sch.dev@gmail.com>");
 MODULE_DESCRIPTION("Quieter fan control for Lenovo IdeaPad Pro 5 14APH8 (EC 1.39)");
+MODULE_VERSION("1.0");
 MODULE_LICENSE("GPL");

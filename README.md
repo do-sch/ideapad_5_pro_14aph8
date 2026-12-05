@@ -80,14 +80,23 @@ sensors aph8_fan-isa-0000                 # TCPU, SEN1, both fans
 sudo rmmod aph8_fan                       # clears all overrides, Lenovo's regulation again
 ```
 
-Install permanently:
+Install permanently with DKMS (rebuilt automatically for every new kernel):
 
 ```sh
-sudo make install                                   # /lib/modules/$(uname -r)/extra
+sudo dnf install dkms kernel-devel          # Debian/Ubuntu: dkms linux-headers-$(uname -r)
+sudo install -D -t /usr/src/aph8_fan-1.0 -m 0644 aph8_fan.c Makefile dkms.conf
+sudo dkms install aph8_fan/1.0
 echo aph8_fan | sudo tee /etc/modules-load.d/aph8_fan.conf
+sudo modprobe aph8_fan
 ```
 
-Out-of-tree modules have to be rebuilt for every new kernel (or packaged with DKMS).
+Without DKMS: `sudo make install`, repeated after every kernel update.
+
+> **Fedora:** `dkms` pulls in `kernel-devel-matched`, which requires the newest kernel.
+> If a newer kernel is available but not installed yet, dnf then installs only its
+> `kernel-core` without `kernel-modules`, and the next boot lacks e.g. the GPU and WiFi
+> drivers. Run `sudo dnf upgrade --refresh kernel` first, or check `rpm -q kernel-modules`
+> afterwards and install the missing `kernel`/`kernel-modules` packages of that version.
 
 ## Modes
 
@@ -165,26 +174,42 @@ The module also registers a hwmon device `aph8_fan` (visible in `sensors`):
 
 ## Secure Boot
 
-With Secure Boot enabled, the kernel is in lockdown mode and loads only signed modules.
-The key must be one the kernel trusts: the distribution's built-in key, or a Machine
-Owner Key (MOK) enrolled through shim. Keys in the UEFI `db` are **not** trusted for
-modules. Typical setup with shim:
+With Secure Boot enabled the kernel is in lockdown mode and loads only modules signed
+with a key it trusts. Which keys qualify depends on the distribution:
+
+- **Fedora (and RHEL) kernels** also accept keys from the UEFI `db` (the `.platform`
+  keyring) for modules. If you enrolled your own Secure Boot keys, e.g. to sign
+  your own unified kernel images, the same db key can sign this module.
+  No shim or MOK is needed. Tested on Fedora with direct EFI-stub boot of self-signed UKIs.
+- **Other distributions** usually trust only the built-in key and Machine Owner Keys
+  (MOK) enrolled through shim: `sudo mokutil --import key.der`, then sign with that key.
+  Some kernels (`CONFIG_INTEGRITY_CA_MACHINE_KEYRING_MAX=y`) accept only CA certificates as MOK.
+
+Check whether your key is accepted, even with Secure Boot still disabled:
 
 ```sh
-openssl req -new -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=aph8_fan module signing/" \
-        -keyout signing_key.pem -outform DER -out signing_key.x509
-sudo mokutil --import signing_key.x509      # confirm in MokManager on next boot
-make sign                                   # or: make sign SIGN_KEY=... SIGN_CERT=...
+sudo /lib/modules/$(uname -r)/build/scripts/sign-file sha512 KEY.pem CERT.pem aph8_fan.ko
+sudo insmod aph8_fan.ko && cat /sys/module/aph8_fan/taint   # "O" = signature OK, "OE" = not trusted
 ```
 
-Keep the private key out of the repository (`.gitignore` covers `*.pem` and `*.x509`).
-Unsigned, the module only loads with Secure Boot disabled and taints the kernel.
+Let DKMS sign every build with that key:
+
+```sh
+sudo tee /etc/dkms/framework.conf.d/signing.conf <<'CONF'
+mok_signing_key=/path/to/KEY.pem
+mok_certificate=/path/to/CERT.pem
+CONF
+```
+
+Keep private keys out of the repository (`.gitignore` covers `*.pem`, `*.x509` and `*.der`).
+Unsigned, the module loads only with Secure Boot disabled and taints the kernel.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
 | `aph8_fan.c` | the module, with a detailed description at the top |
+| `dkms.conf` | DKMS configuration |
 | `docs/EC_FIRMWARE.md` | fan tables, override variables and EC access paths found in EC 1.39 |
 | `docs/MEASUREMENTS.md` | measurements before and after |
 | `tools/log_sysfs.py` | CSV recorder for module state, temperatures, speeds and clock (no root) |
