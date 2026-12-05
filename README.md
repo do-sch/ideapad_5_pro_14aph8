@@ -216,12 +216,6 @@ Unsigned, the module loads only with Secure Boot disabled and taints the kernel.
 | `tools/bench_compare.sh` | throughput comparison Lenovo vs. module |
 | `tools/research/` | the scripts used to find the access path; need Secure Boot off: `ec_read.py` (read EC RAM via window/mailbox), `espi_diag.py` (find the SuperIO port), `i2ec_probe.py` (find the I2EC address mapping), `d51.py` (minimal 8051 disassembler) |
 
-## Not covered
-
-On a 65 W USB-C power source the laptop reduces CPU power even though 65 W would
-be enough. That is a separate issue (AMD PMF / power-source policy), not a fan
-issue, and this module does not address it.
-
 ## License
 
 GPL-2.0-only, see [LICENSE](LICENSE).
